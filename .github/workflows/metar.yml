@@ -1,0 +1,43 @@
+name: update-metar
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"      # 每 10 分钟抓一次机场实况
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: metar
+  cancel-in-progress: true
+
+jobs:
+  metar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 抓 METAR
+        run: python fetch_metar.py
+
+      - name: 发布到 metar 分支
+        run: |
+          mkdir -p out
+          cp metar.json out/
+          cd out
+          git init -q
+          git checkout -q -b metar
+          git config user.name "windy-bot"
+          git config user.email "windy-bot@users.noreply.github.com"
+          git add -A
+          git commit -q -m "METAR $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git metar
+
+      - name: 刷新 jsDelivr 缓存
+        run: curl -s "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@metar/metar.json" | head -c 200 || true
