@@ -33,12 +33,14 @@ ASK = {
     "gust":  ("gust",  "GUST", 10),
     "rh":    ("2r",    "RH",    1),
     "prmsl": ("prmsl", "PRMSL", 10),
+    "apcp":  ("tp",    "APCP",  10),   # 降水 mm（GFS 是 6 小时块内累计，需差分）
+    "tcc":   ("tcc",   "TCDC",  1),    # 云量 %
 }
 LEVS = ("&lev_10_m_above_ground=on&lev_2_m_above_ground=on&lev_surface=on"
         "&lev_mean_sea_level=on&lev_entire_atmosphere=on")
 
 # 每段保留哪些要素
-A_DET = ["t", "gust", "rh", "prmsl"]
+A_DET = ["t", "gust", "rh", "prmsl", "apcp", "tcc"]
 B_DET = ["t", "gust"]
 
 PLANS = {
@@ -164,6 +166,7 @@ def main():
     fine_meta = det_meta = None
     frames_meta = []
     blobs = []
+    prev_tp, prev_fh = None, None
     offset = 0
     failed = []
 
@@ -187,15 +190,26 @@ def main():
             failed.append(fh)
             continue
 
+        # 降水：GFS 的 APCP 在每个 6 小时块内是从块首累计的，逐小时要差分
+        if "tp" in fl:
+            tp = fl["tp"]
+            if prev_tp is not None and prev_fh is not None and (fh - 1 == prev_fh) and (fh % 6 != 1):
+                tp = np.clip(tp - prev_tp, 0, None)
+            fl["tp_hourly"] = tp
+            prev_tp, prev_fh = fl["tp"], fh
+
         u = to_int16("u", fl["10u"], 10)
         v = to_int16("v", fl["10v"], 10)
         if fine_meta is None:
             fine_meta = [int(u.shape[1]), int(u.shape[0])]
         det_arrays = []
         for k, (sn, _, sc) in ASK.items():
-            if k in ("u", "v") or k not in det_keys or sn not in fl:
+            if k in ("u", "v") or k not in det_keys:
                 continue
-            arr = to_int16(k, fl[sn], sc)[::2, ::2]
+            src = fl.get("tp_hourly") if k == "apcp" else fl.get(sn)
+            if src is None:
+                continue
+            arr = to_int16(k, src, sc)[::2, ::2]
             if det_meta is None:
                 det_meta = [int(arr.shape[1]), int(arr.shape[0])]
             det_arrays.append((k, arr))
