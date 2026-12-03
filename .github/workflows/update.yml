@@ -32,7 +32,7 @@ jobs:
       - name: 抓 GFS 逐小时（1-120h）+ 打包
         run: |
           mkdir -p dist
-          python fetch_hourly.py --plan full --out dist --cachedir /tmp/grb
+          python fetch_hourly.py --plan ten --out dist --cachedir /tmp/grb
           ls -lh dist/
 
       - name: 发布到 gh-pages
@@ -45,3 +45,10 @@ jobs:
           git add -A
           git commit -q -m "GFS $(date -u +%Y-%m-%dT%HZ)"
           git push -q -f https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git gh-pages
+
+      - name: 刷新 jsDelivr 缓存（否则 App 会读到旧包）
+        run: |
+          for f in manifest.json frames.bin.gz; do
+            echo "purge $f"
+            curl -s "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@gh-pages/$f" | head -c 200 || true
+          done
