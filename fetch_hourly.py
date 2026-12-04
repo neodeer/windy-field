@@ -63,14 +63,17 @@ def hours_of(plan):
 
 def latest_run():
     """找最新一个已经发布的轮次（06/12/18 可能还没写完，往前退）。"""
-    now = time.gmtime()
+    # 逐个小时往回找轮次起点（原写法用 (hour-5)//6，深夜会算成负数直接跳过 18Z）
+    now = time.time()
     cands = []
-    for back in range(0, 3):
-        t = time.gmtime(time.time() - back * 21600)
-        run = ((t.tm_hour - 5) // 6) * 6
-        while run >= 0:
-            cands.append((t.tm_year, t.tm_mon, t.tm_mday, run))
-            run -= 6
+    for back in range(0, 30):
+        t = time.gmtime(now - back * 3600)
+        run = (t.tm_hour // 6) * 6
+        key = (t.tm_year, t.tm_mon, t.tm_mday, run)
+        if key not in cands:
+            cands.append(key)
+        if len(cands) >= 6:
+            break
     seen = set()
     for c in cands:
         if c in seen:
